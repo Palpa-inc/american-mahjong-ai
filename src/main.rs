@@ -1,12 +1,13 @@
-use any2::{any2::Any2, bot::*, card::*, game::*, rival::Rival};
+use any2::{any2::Any2, any3::Any3, any4::Any4, any5::Any5, bot::*, card::*, game::*, rival::Rival};
 use rayon::prelude::*;
 use std::sync::Arc;
 
 const HELP: &str = "\
-any2 discard \"1D 1D 4B ...\"          what to throw from 14 tiles
-any2 play [deal]                      watch four AIs play a hand
+any2 discard [any2|any5] \"1D ...\"      what to throw from 14 tiles (default any5)
+any2 pass [player] \"1D 1D ...\"        first Charleston pass from 13 or 14 tiles (default any5)
+any2 play [deal] [player]             watch four AIs play a hand (default any5)
 any2 duel [deals] [first] [a] [b]     a against b, two seats each, every deal played twice with the seats swapped
-                                      players: any2, rule, coach, tutor, room
+                                      players: any2, any3, any4, any5, rule, coach, tutor, room
 
 Tiles: 1D-9D dots, 1B-9B bams, 1C-9C craks, E S W N, Red Green Soap, F flower, J joker.
 CARD=cards/new1.txt plays another card, one hand a line.";
@@ -27,31 +28,49 @@ fn stop(why: &str) -> ! { eprintln!("{why}\n\n{HELP}"); std::process::exit(2) }
 fn player(s: &str) -> Box<dyn Player + Sync> {
     match s {
         "any2" => Box::new(Any2::default()),
+        "any3" => Box::new(Any3::default()),
+        "any4" => Box::new(Any4::default()),
+        "any5" => Box::new(Any5::default()),
         "rule" => Box::new(Rule(Default::default())),
         _ => match Rival::parse(s) { Some(r) => Box::new(r), None => stop(&format!("There is no player called {s}.")) },
     }
 }
 
-/// East's first discard, with these 14 tiles and everything else unseen.
-fn discard(card: &Arc<Card>, text: &str) {
+fn rack(text: &str) -> Vec<u8> {
     let hand: Vec<u8> = text.split_whitespace().map(|w| (0..FACES).find(|&f| name(f).eq_ignore_ascii_case(w)).unwrap_or_else(|| stop(&format!("{w} isn't a tile."))) as u8).collect();
-    if hand.len() != 14 { stop(&format!("That's {} tiles. A hand to discard from has 14.", hand.len())) }
+    if hand.len() > 14 { stop("A rack holds at most 14 tiles.") }
     let held = count(&hand);
     if let Some(f) = (0..FACES).find(|&f| held[f] > stock()[f]) { stop(&format!("There are only {} of {}.", stock()[f], name(f))) }
+    hand
+}
+
+fn pass(card: &Arc<Card>, text: &str, ai: &dyn Player) {
+    let hand = rack(text);
+    if !(13..=14).contains(&hand.len()) { stop("A Charleston rack has 13 or 14 tiles.") }
+    let seat = usize::from(hand.len() == 13);
+    let mut g = Game::deal(card, 0);
+    g.hands[seat] = hand;
+    let bot = g.bot(seat, None, ai.tuning());
+    let tiles: Vec<_> = ai.pass(&g, seat, &bot, 3).into_iter().map(|i| bot.rack[i]).collect();
+    println!("{}", names(&tiles))
+}
+
+/// East's first discard, with these 14 tiles and everything else unseen.
+fn discard(card: &Arc<Card>, text: &str, ai: Any2) {
+    let hand = rack(text);
+    if hand.len() != 14 { stop(&format!("That's {} tiles. A hand to discard from has 14.", hand.len())) }
     let mut g = Game::deal(card, 0);
     g.stage = 8;
     g.hands[0] = hand;
-    let ai = Any2::default();
     let b = g.bot(0, None, ai.tuning());
     if b.winning.is_some() { return println!("Mahjong!") }
     println!("{} away from the nearest hand", b.best);
     for (f, share) in ai.ranked(&g).into_iter().take(5) { println!("{:>5.1}%  {}", share * 100.0, name(f)) }
 }
 
-fn watch(card: &Arc<Card>, seed: u64) {
+fn watch(card: &Arc<Card>, seed: u64, ai: &dyn Player) {
     const WHO: [&str; 4] = ["East", "South", "West", "North"];
-    let ai = Any2::default();
-    let all: Players = [&ai; 4];
+    let all: Players = [ai; 4];
     let mut g = Game::deal(card, seed);
     g.charleston(&all);
     println!("After the Charleston");
@@ -107,11 +126,19 @@ fn main() {
     let arg = |i: usize| args.get(i).map(String::as_str);
     let num = |i: usize, d: u64| arg(i).map_or(d, |s| s.parse().unwrap_or_else(|_| stop(&format!("{s} isn't a number."))));
     let text = std::env::var("CARD").ok().map(|f| std::fs::read_to_string(&f).unwrap_or_else(|e| stop(&format!("{f}: {e}"))));
-    let card = Arc::new(match &text { Some(t) => Card::new(&t.lines().filter(|l| !l.is_empty()).collect::<Vec<_>>()), None => Card::new(&PAI_CLASSIC) });
+    let card = Arc::new(match &text { Some(t) => t.parse().unwrap_or_else(|e: String| stop(&e)), None => Card::new(&PAI_CLASSIC) });
     match arg(0) {
-        Some("discard") => discard(&card, &args[1..].join(" ")),
-        Some("play") => watch(&card, num(1, 1)),
-        Some("duel") => duel(&card, num(1, 200).max(2), num(2, 1), &*player(arg(3).unwrap_or("any2")), &*player(arg(4).unwrap_or("rule"))),
+        Some("discard") => match arg(1) {
+            Some("any5") => discard(&card, &args[2..].join(" "), Any5::policy()),
+            Some("any2") => discard(&card, &args[2..].join(" "), Any2::default()),
+            _ => discard(&card, &args[1..].join(" "), Any5::policy()),
+        },
+        Some("pass") => match arg(1) {
+            Some(who @ ("any2" | "any3" | "any4" | "any5" | "rule")) => pass(&card, &args[2..].join(" "), &*player(who)),
+            _ => pass(&card, &args[1..].join(" "), &Any5::default()),
+        },
+        Some("play") => watch(&card, num(1, 1), &*player(arg(2).unwrap_or("any5"))),
+        Some("duel") => duel(&card, num(1, 200).max(2), num(2, 1), &*player(arg(3).unwrap_or("any5")), &*player(arg(4).unwrap_or("rule"))),
         _ => println!("{HELP}"),
     }
 }

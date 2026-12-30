@@ -183,12 +183,45 @@ impl Card {
     }
 }
 
+/// Parse a user-supplied card file. Validate the text before compiling any
+/// patterns so a typo cannot silently create a shorter winning hand.
+impl std::str::FromStr for Card {
+    type Err = String;
+
+    fn from_str(text: &str) -> Result<Self, String> {
+        let mut specs = Vec::new();
+        for (index, row) in text.lines().enumerate() {
+            let mut words: Vec<_> = row.split_whitespace().collect();
+            let Some(tail) = words.pop() else { continue };
+            let line = index + 1;
+            let points = tail.strip_prefix('X').or_else(|| tail.strip_prefix('C'))
+                .and_then(|s| s.parse::<i32>().ok());
+            if !points.is_some_and(|p| p > 0 && p <= i32::MAX / 12) {
+                return Err(format!("line {line}: expected a score such as X25 or C50"));
+            }
+            let mut count = 0;
+            for word in words {
+                if matches!(word, "+" | "=") { continue }
+                let group = word.strip_suffix(['a', 'b', 'c']).unwrap_or(word);
+                if group.is_empty() || !group.bytes().all(|c| b"0123456789FDESWN".contains(&c)) {
+                    return Err(format!("line {line}: invalid tile group {word}"));
+                }
+                count += group.len();
+            }
+            if count != 14 { return Err(format!("line {line}: expected 14 tiles, got {count}")) }
+            specs.push(row.trim());
+        }
+        if specs.is_empty() { return Err("empty card".into()) }
+        Ok(Card::new(&specs))
+    }
+}
+
 fn dragon(suit: usize) -> u8 {
     [33, 32, 31][suit]
 }
 
 fn compile(spec: &str) -> (Line, Vec<Assignment>) {
-    let mut parts: Vec<&str> = spec.split(' ').collect();
+    let mut parts: Vec<&str> = spec.split_whitespace().collect();
     let tail = parts.pop().unwrap();
     let groups: Vec<(&str, Option<usize>)> = parts.iter().filter(|p| **p != "+" && **p != "=").map(|p| {
         match p.as_bytes()[p.len() - 1] {
