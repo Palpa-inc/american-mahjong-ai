@@ -1,0 +1,15 @@
+[package]
+name = "any2"
+version = "0.1.0"
+edition = "2021"
+description = "A strong American mahjong AI that plays any card, with the engine it runs on"
+license = "AGPL-3.0-only"
+publish = false
+
+[dependencies]
+rayon = "1"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
