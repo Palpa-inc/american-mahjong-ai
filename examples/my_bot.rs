@@ -1,6 +1,6 @@
-//! Your own bot against any2: cargo run --release --example my_bot
+//! Your own bot against any5: cargo run --release --example my_bot
 //! `Player` has defaults for everything, so write only the decisions you want to make.
-use any2::{any2::Any2, bot::*, card::*, game::*};
+use any2::{any5::Any5, bot::*, card::*, game::*};
 use std::sync::Arc;
 
 struct Mine(Tuning);
@@ -11,7 +11,7 @@ impl Player for Mine {
 }
 
 fn main() {
-    let (mine, ai) = (Mine(Tuning::default()), Any2::default());
+    let (mine, ai) = (Mine(Tuning::default()), Any5::default());
     let card = Arc::new(Card::new(&PAI_CLASSIC));
     let mut money = [0; 4];
     for deal in 1..=100 {

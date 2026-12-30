@@ -1,6 +1,6 @@
 # Fine-tuning the two playing policies
 
-Any5 is experimental. Every game loads the same pair of embedded network files. No lookup uses the card name or the deal seed. The engine supplies the current card, the player's tiles and the public board. The previous Charleston player, joker rules, legal action masks, win priority and search settings remain fixed. The default player in the CLI is still any2.
+Every game loads the same pair of embedded network files. No lookup uses the card name or the deal seed. The engine supplies the current card, the player's tiles and the public board. The previous Charleston player, joker rules, legal action masks, win priority and search settings remain fixed. It is the default player in the CLI. The numbers in the README are on other cards.
 
 ## Held-out results
 

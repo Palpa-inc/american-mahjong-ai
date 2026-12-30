@@ -1,4 +1,4 @@
-//! American mahjong: the rules, a rule-based bot, and `any2`, the AI. See README.md.
+//! American mahjong: the rules, a rule-based bot, and `any5`, the AI. See README.md.
 pub mod any2;
 pub mod any3;
 pub mod bot;

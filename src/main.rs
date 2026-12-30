@@ -3,9 +3,9 @@ use rayon::prelude::*;
 use std::sync::Arc;
 
 const HELP: &str = "\
-any2 discard [any2|any5] \"1D ...\"      what to throw from 14 tiles (default any2)
-any2 pass [player] \"1D 1D ...\"        first Charleston pass from 13 or 14 tiles (default any3)
-any2 play [deal] [player]             watch four AIs play a hand (default any2)
+any2 discard [any2|any5] \"1D ...\"      what to throw from 14 tiles (default any5)
+any2 pass [player] \"1D 1D ...\"        first Charleston pass from 13 or 14 tiles (default any5)
+any2 play [deal] [player]             watch four AIs play a hand (default any5)
 any2 duel [deals] [first] [a] [b]     a against b, two seats each, every deal played twice with the seats swapped
                                       players: any2, any3, any4, any5, rule, coach, tutor, room
 
@@ -131,14 +131,14 @@ fn main() {
         Some("discard") => match arg(1) {
             Some("any5") => discard(&card, &args[2..].join(" "), Any5::policy()),
             Some("any2") => discard(&card, &args[2..].join(" "), Any2::default()),
-            _ => discard(&card, &args[1..].join(" "), Any2::default()),
+            _ => discard(&card, &args[1..].join(" "), Any5::policy()),
         },
         Some("pass") => match arg(1) {
             Some(who @ ("any2" | "any3" | "any4" | "any5" | "rule")) => pass(&card, &args[2..].join(" "), &*player(who)),
-            _ => pass(&card, &args[1..].join(" "), &Any3::default()),
+            _ => pass(&card, &args[1..].join(" "), &Any5::default()),
         },
-        Some("play") => watch(&card, num(1, 1), &*player(arg(2).unwrap_or("any2"))),
-        Some("duel") => duel(&card, num(1, 200).max(2), num(2, 1), &*player(arg(3).unwrap_or("any2")), &*player(arg(4).unwrap_or("rule"))),
+        Some("play") => watch(&card, num(1, 1), &*player(arg(2).unwrap_or("any5"))),
+        Some("duel") => duel(&card, num(1, 200).max(2), num(2, 1), &*player(arg(3).unwrap_or("any5")), &*player(arg(4).unwrap_or("rule"))),
         _ => println!("{HELP}"),
     }
 }
