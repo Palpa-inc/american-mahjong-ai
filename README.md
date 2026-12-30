@@ -25,6 +25,56 @@ $ cargo run --release -- duel 1000 1 any2 rule        # measure it yourself
 $ CARD=cards/new1.txt cargo run --release -- play 3   # another card
 ```
 
+## Fine-tuned challenger
+
+`any5` is an opt-in player with two new network files. Both the discard and call policies have been fine-tuned on terminal payout differences between alternative actions. It uses the same learned Charleston and late-game search as any4. The two original network files remain unchanged.
+
+```sh
+CARD=cards/new1.txt cargo run --release -- discard any5 "1D 1D 4B 4B 4B 9C E Red Red F F J 6D 8D"
+CARD=cards/new1.txt cargo run --release -- play 3 any5
+CARD=cards/new1.txt cargo run --release -- duel 200 100100000001 any5 any2
+CHALLENGER=any5 OPPONENT=any4 cargo run --release --example compare -- 80 100200000001 0 1 pairs cards
+```
+
+Use `any2::any5::Any5::default()` in Rust. The `discard` command describes the first discard only. See [Policy training and checks](ANY5.md) to reproduce the fine-tuning and compare against both baselines.
+
+## Learned challenger
+
+This branch includes `any4`, a CPU player with learned Charleston choices and late-game lookahead. It uses the card you give it at runtime. See [Training and evaluation](ANY4.md) for details and reproduction instructions.
+
+```sh
+CARD=cards/new1.txt cargo run --release -- pass any4 "1D 1D 4B 4B 4B 9C E Red Red F F J 6D 8D"
+CARD=cards/new1.txt cargo run --release -- play 3 any4
+CARD=cards/new1.txt cargo run --release -- duel 200 86000000001 any4 any2
+CHALLENGER=any4 cargo run --release --example compare -- 40 86010000001 0 1 solo cards
+```
+
+The Rust entry point is `any2::any4::Any4::default()`. The original `any2` player and its two embedded networks are unchanged in behavior. A bare `discard` still shows the original network's first-discard probabilities.
+
+## Earlier experimental challenger
+
+This branch also offers `any3`. It uses the same two frozen networks as `any2` and accepts the same card files. The original player remains the default. Try a first Charleston pass, a full game, or a direct comparison.
+
+```sh
+cargo run --release -- pass "1D 1D 4B 4B 4B 9C E Red Red F F J 6D 8D"
+CARD=cards/new1.txt cargo run --release -- play 3 any3
+CARD=cards/new4.txt cargo run --release -- duel 2200 73000000 any3 any2
+```
+
+During the Charleston the challenger scores the rack again after each pick. It prefers passing tiles absent from the card and discounts pairs and combinations that often belong together. It reuses the original draw odds when the card's assignments need at least half a joker on average even with all natural tiles available. With an empty wall it discards a joker if possible, then looks for discards that cannot immediately complete an opponent's hand. Regular discards, calls and exchanges use the released policy. These changes are experimental and can help or hurt depending on the card.
+
+To test generalization, use the [comparison example](examples/compare/main.rs). It writes one CSV row per card to stdout and an overall summary to stderr.
+
+```sh
+cargo run --release --example compare -- 100 3500000001 980001 12 pairs > pairs.csv
+cargo run --release --example compare -- 50 3600000001 990001 6 solo > solo.csv
+cargo run --release --example compare -- 240 3400000001 0 1 pairs cards > supplied.csv
+```
+
+Arguments are deals per card, first deal seed, generator seed, number of batches, seating format, and an optional file or directory of `.txt` cards in sorted order. Supplying files bypasses generation. Each generated batch contains a small card, a mixed card, a large card, one rich in concealed hands and one rich in quints. The generator excludes the assignments on the three supplied cards. Overlap with earlier training hands is still possible.
+
+`pairs` swaps the two seats on each side, as in `duel`. In `solo`, any3 plays each of the four seats against three copies of any2. A is any3 and B is any2. Wins and winning discards are fractions per seat per hand. Edge is mean points for A minus mean points for B per seat per hand. Each row's standard error uses whole deals including their rotations. The overall standard error uses the variation between card means, with equal weight per card.
+
 ## Put your bot against it
 
 - In the browser: [paste JavaScript or connect a server](https://pai-mahjong.com/play/ai/#bot) in any language.
@@ -58,11 +108,11 @@ Every way to fill the card is laid out, up to a few hundred. The network passes 
 
 It only sees what a player in its seat would see.
 
-The training code isn't here.
+The original training code for the two frozen networks isn't here. The additional training code for any4 is included.
 
 ## Cards
 
-One hand a line. `F` flower, `D` dragon, `N E W S` winds, `0` soap, digits are numbers. `a b c` are suits you choose, each one different. The end is `X25` (25 points) or `C50` (concealed, 50 points).
+One 14-tile hand per line. Blank lines and extra whitespace are allowed. `F` flower, `D` dragon, `N E W S` winds, `0` soap, digits are numbers. `a b c` are suits you choose, each one different. The end is `X25` (25 points) or `C50` (concealed, 50 points).
 
 ```
 FF 2222a 44a 6666a 88a X25

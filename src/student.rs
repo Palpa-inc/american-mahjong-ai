@@ -178,7 +178,24 @@ impl Student {
         }
     }
     fn run<const D: usize>(&self, card: &Card, v: &View, faces: impl Iterator<Item = usize>) -> Vec<Vec<f32>> {
-        let [tile, way, way2, mix, mix2, out, whole] = &self.layers[..] else { unreachable!() };
+        let [_, _, _, mix, mix2, out, _] = &self.layers[..] else { unreachable!() };
+        self.encode::<D>(card, v, faces, |parts| {
+            let mut y: Wide<D> = relu(mix.wide(parts));
+            let z: Wide<D> = relu(mix2.wide(&[&y]));
+            more(&mut y, 1.0, &z);
+            out.small(&y)
+        })
+    }
+
+    /// Inputs to the three trainable action layers, in the exact inference order.
+    pub fn head_inputs(&self, card: &Card, v: &View, faces: &[usize]) -> Vec<Vec<f32>> {
+        assert_eq!(self.layers[0].outputs, 96);
+        self.encode::<96>(card, v, faces.iter().copied(), |parts| parts.concat())
+    }
+
+    fn encode<const D: usize>(&self, card: &Card, v: &View, faces: impl Iterator<Item = usize>,
+                              project: impl Fn(&[&[f32]]) -> Vec<f32>) -> Vec<Vec<f32>> {
+        let [tile, way, way2, _, _, _, whole] = &self.layers[..] else { unreachable!() };
         let h: [Wide<D>; FACES] = std::array::from_fn(|f| relu(tile.wide(&[&v.tile[f * TILE..][..TILE], &v.table])));
         let mut sum = [0.0; D];
         for x in &h { more(&mut sum, 1.0 / FACES as f32, x) }
@@ -210,12 +227,7 @@ impl Student {
             }
         }
         let g: Wide<D> = relu(whole.wide(&[&sum, &pool, &v.table]));
-        faces.map(|f| {
-            let mut y: Wide<D> = relu(mix.wide(&[&h[f], &need[f], &lack[f], &g]));
-            let z: Wide<D> = relu(mix2.wide(&[&y]));
-            more(&mut y, 1.0, &z);
-            out.small(&y)
-        }).collect()
+        faces.map(|f| project(&[&h[f], &need[f], &lack[f], &g])).collect()
     }
 
     /// Every face that can go, with its score.

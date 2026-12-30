@@ -8,17 +8,26 @@ pub struct Any2 { tuning: Tuning, discard: Student, call: Student }
 
 impl Default for Any2 {
     fn default() -> Any2 {
-        let mut tuning = Tuning::default();
-        tuning.set("open=1,second_above=6,caution=1.5");
-        Any2 { tuning, discard: Student::read(include_bytes!("../nets/any2-discard.net")), call: Student::read(include_bytes!("../nets/any2-call.net")) }
+        Self::with_networks(include_bytes!("../nets/any2-discard.net"), include_bytes!("../nets/any2-call.net"))
     }
 }
 
 impl Any2 {
+    /// Reuse the same legal-action masking and tuning with a different policy.
+    pub fn with_networks(discard: &[u8], call: &[u8]) -> Self {
+        let mut tuning = Tuning::default();
+        tuning.set("open=1,second_above=6,caution=1.5");
+        Any2 { tuning, discard: Student::read(discard), call: Student::read(call) }
+    }
+
+    pub(crate) fn scores(&self, g: &Game, seat: usize, bot: &Bot) -> Vec<(usize, f32)> {
+        self.discard.discards(&g.card, &view(g, seat, bot, None))
+    }
+
     /// Every tile the player to move could throw, best first, with how often the AI leans to it (0 to 1).
     pub fn ranked(&self, g: &Game) -> Vec<(usize, f64)> {
         let bot = g.bot(g.turn, None, &self.tuning);
-        let s = self.discard.discards(&g.card, &view(g, g.turn, &bot, None));
+        let s = self.scores(g, g.turn, &bot);
         let top = s.iter().map(|x| x.1).fold(f32::MIN, f32::max);
         let all: f64 = s.iter().map(|x| ((x.1 - top) as f64).exp()).sum();
         let mut out: Vec<_> = s.into_iter().map(|(f, x)| (f, ((x - top) as f64).exp() / all)).collect();
