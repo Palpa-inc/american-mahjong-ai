@@ -4,11 +4,12 @@
 
 ![The game in a phone browser](play.png)
 
-This is `any5`, the AI behind that page, and the engine it runs on.
+This is `any8`, the AI behind that page, and the engine it runs on.
 
 - **Plays any card.** Give it a card as a text file and it plays, with no retraining.
 - **The whole game.** Charleston, calls, jokers and joker swaps, defense.
-- **Small and fast.** Two networks of 400 KB and a tiny one for the Charleston. No GPU.
+- **Looks ahead.** Before each Charleston pass it tries its best ideas in up to 128 imagined deals.
+- **Small.** Three networks of 400 KB and two tiny ones. No GPU.
 
 ## Try it
 
@@ -21,11 +22,11 @@ $ cargo run --release -- discard "1D 1D 4B 4B 4B 9C E Red Red F F J 6D 8D"
   4.4%  9C
   ...
 $ cargo run --release -- play 3                       # watch a hand
-$ cargo run --release -- duel 1000 1 any5 rule        # measure it yourself
+$ cargo run --release -- duel 200 1 any8 rule         # measure it yourself
 $ CARD=cards/new1.txt cargo run --release -- play 3   # another card
 ```
 
-The players are `any5` (the default), the older `any2`, `any3` and `any4`, the `rule` bot, and three other projects' bots: `coach`, `tutor`, `room`.
+The players are `any8` (the default), its halves `any6` and `any7`, the older `any2` to `any5`, the `rule` bot, and three other projects' bots: `coach`, `tutor`, `room`.
 
 ## Put your bot against it
 
@@ -35,6 +36,10 @@ The players are `any5` (the default), the older `any2`, `any3` and `any4`, the `
 Beat it? Open an issue and show us.
 
 ## How strong is it?
+
+`any8` is the version before, `any5`, with a better Charleston and a better defense. One `any8` at a table of three `any5` wins **0.38 ± 0.06 points more per hand** than `any5` in the same seat, over 50,000 hands on 200 cards it had never seen. That is a small step: [ANY8.md](ANY8.md).
+
+The larger gaps below were measured with `any5`.
 
 Two seats against two on the same deals, then again with the seats swapped. *Edge* is points per seat per hand, with one standard error.
 
@@ -46,7 +51,7 @@ Two seats against two on the same deals, then again with the seats swapped. *Edg
 | [mahjongg-ai-engine](https://github.com/72tefarie-art/mahjongg-ai-engine) | Pai Classic | +37.6 ± 1.5 | 25.6% vs 6.3% | `duel 1000 3204030001 any5 coach` |
 | [mahjong-tutor](https://github.com/JRAdams472/mahjong-tutor) | Pai Classic | +46.3 ± 1.5 | 29.8% vs 5.2% | `duel 1000 3204040001 any5 tutor` |
 | [mahjong-engine](https://github.com/wn-mitch/mahjong-engine) | Pai Classic | +48.7 ± 1.4 | 29.1% vs 3.8% | `duel 1000 3204050001 any5 room` |
-| `any2`, the version before | Pai Classic | +1.0 ± 0.5 | 16.0% vs 15.4% | `duel 12000 3207010001 any5 any2` |
+| `any2`, an older version | Pai Classic | +1.0 ± 0.5 | 16.0% vs 15.4% | `duel 12000 3207010001 any5 any2` |
 | `any2` | 80 made-up cards | +3.8 ± 0.6 | 15.7% vs 13.6% | [ANY5.md](ANY5.md) |
 
 What this doesn't show:
@@ -58,11 +63,11 @@ What this doesn't show:
 
 ## How it works
 
-Every way to fill the card is laid out, up to a few hundred. The network passes messages from the tiles to those ways and back, so it learns how tiles and hands relate instead of memorizing one card. It was trained by playing itself on thousands of made-up cards. One network picks discards and one answers calls. A small learned model picks the Charleston tiles. Near the end of the wall, when two discards are close, it plays both out on guessed tables and compares. Joker swaps and winning follow written rules (`src/bot.rs`).
+Every way to fill the card is laid out, up to a few hundred. The network passes messages from the tiles to those ways and back, so it learns how tiles and hands relate instead of memorizing one card. It was trained by playing itself on thousands of made-up cards. One network picks discards and one answers calls. In the Charleston a small learned model proposes groups of tiles, and a third network judges the racks they lead to in imagined deals. Near the end of the wall, when two discards are close, it plays both out on guessed tables and compares, and it avoids tiles that are likely to win for someone else. Joker swaps and winning follow written rules (`src/bot.rs`).
 
 It only sees what a player in its seat would see.
 
-The training code for `any2`, which `any5` starts from, isn't here. The code for the steps after it is: [ANY4.md](ANY4.md) for the Charleston and the look ahead, [ANY5.md](ANY5.md) for the two networks.
+The training code for `any2`, which `any5` starts from, isn't here. The code for the next two steps is: [ANY4.md](ANY4.md) for the Charleston and the look ahead, [ANY5.md](ANY5.md) for the two networks. [ANY8.md](ANY8.md) explains the newest parts. Their training code isn't here.
 
 ## Cards
 

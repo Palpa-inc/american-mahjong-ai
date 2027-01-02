@@ -70,6 +70,7 @@ impl Belief {
         debug_assert_eq!(wall.len(), g.wall.len());
         rng.shuffle(&mut wall);
         Game {
+            history: None,
             card: g.card.clone(),
             hands,
             exposures: g.exposures.clone(),
@@ -91,6 +92,7 @@ impl Belief {
 // wins, priorities and settlement. Keep the tiles shared by the best live ways.
 struct Continuation(Tuning);
 impl Player for Continuation {
+    fn pure_claims(&self) -> bool { true }
     fn tuning(&self) -> &Tuning {
         &self.0
     }

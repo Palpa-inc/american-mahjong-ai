@@ -1,13 +1,13 @@
-use any2::{any2::Any2, any3::Any3, any4::Any4, any5::Any5, bot::*, card::*, game::*, rival::Rival};
+use any2::{any2::Any2, any3::Any3, any4::Any4, any5::Any5, any6::Any6, any7::Any7, any8::Any8, bot::*, card::*, game::*, rival::Rival};
 use rayon::prelude::*;
 use std::sync::Arc;
 
 const HELP: &str = "\
-any2 discard [any2|any5] \"1D ...\"      what to throw from 14 tiles (default any5)
-any2 pass [player] \"1D 1D ...\"        first Charleston pass from 13 or 14 tiles (default any5)
-any2 play [deal] [player]             watch four AIs play a hand (default any5)
+any2 discard [any2|any5|any8] \"1D ...\"      what to throw from 14 tiles (default any8)
+any2 pass [player] \"1D 1D ...\"        first Charleston pass from 13 or 14 tiles (default any8)
+any2 play [deal] [player]             watch four AIs play a hand (default any8)
 any2 duel [deals] [first] [a] [b]     a against b, two seats each, every deal played twice with the seats swapped
-                                      players: any2, any3, any4, any5, rule, coach, tutor, room
+                                      players: any2, any3, any4, any5, any6, any7, any8, rule, coach, tutor, room
 
 Tiles: 1D-9D dots, 1B-9B bams, 1C-9C craks, E S W N, Red Green Soap, F flower, J joker.
 CARD=cards/new1.txt plays another card, one hand a line.";
@@ -31,6 +31,9 @@ fn player(s: &str) -> Box<dyn Player + Sync> {
         "any3" => Box::new(Any3::default()),
         "any4" => Box::new(Any4::default()),
         "any5" => Box::new(Any5::default()),
+        "any6" => Box::new(Any6::default()),
+        "any7" => Box::new(Any7::default()),
+        "any8" => Box::new(Any8::default()),
         "rule" => Box::new(Rule(Default::default())),
         _ => match Rival::parse(s) { Some(r) => Box::new(r), None => stop(&format!("There is no player called {s}.")) },
     }
@@ -129,16 +132,17 @@ fn main() {
     let card = Arc::new(match &text { Some(t) => t.parse().unwrap_or_else(|e: String| stop(&e)), None => Card::new(&PAI_CLASSIC) });
     match arg(0) {
         Some("discard") => match arg(1) {
-            Some("any5") => discard(&card, &args[2..].join(" "), Any5::policy()),
+            // any8 throws the first tile as any5 does.
+            Some("any5" | "any8") => discard(&card, &args[2..].join(" "), Any5::policy()),
             Some("any2") => discard(&card, &args[2..].join(" "), Any2::default()),
             _ => discard(&card, &args[1..].join(" "), Any5::policy()),
         },
         Some("pass") => match arg(1) {
-            Some(who @ ("any2" | "any3" | "any4" | "any5" | "rule")) => pass(&card, &args[2..].join(" "), &*player(who)),
-            _ => pass(&card, &args[1..].join(" "), &Any5::default()),
+            Some(who @ ("any2" | "any3" | "any4" | "any5" | "any6" | "any7" | "any8" | "rule")) => pass(&card, &args[2..].join(" "), &*player(who)),
+            _ => pass(&card, &args[1..].join(" "), &Any8::default()),
         },
-        Some("play") => watch(&card, num(1, 1), &*player(arg(2).unwrap_or("any5"))),
-        Some("duel") => duel(&card, num(1, 200).max(2), num(2, 1), &*player(arg(3).unwrap_or("any5")), &*player(arg(4).unwrap_or("rule"))),
+        Some("play") => watch(&card, num(1, 1), &*player(arg(2).unwrap_or("any8"))),
+        Some("duel") => duel(&card, num(1, 200).max(2), num(2, 1), &*player(arg(3).unwrap_or("any8")), &*player(arg(4).unwrap_or("rule"))),
         _ => println!("{HELP}"),
     }
 }

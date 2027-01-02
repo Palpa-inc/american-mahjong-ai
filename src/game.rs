@@ -61,7 +61,12 @@ impl Outcome {
 
 /// Decides for a seat. Defaults are the rule bot.
 pub trait Player {
+    /// Request the public action log from the first discard onward.
+    fn needs_history(&self) -> bool { false }
     fn tuning(&self) -> &Tuning;
+    /// Pure policies may skip calls that cannot change the result.
+    /// Observers and training recorders must still receive every callback.
+    fn pure_claims(&self) -> bool { false }
     /// Takes every exposed joker it can, not only the ones the rule finds useful.
     fn greedy_swaps(&self) -> bool { false }
     /// Rack indices to pass in the Charleston, ascending.
@@ -74,8 +79,16 @@ pub type Players<'a> = [&'a dyn Player; 4];
 pub struct Rule(pub Tuning);
 impl Player for Rule { fn tuning(&self) -> &Tuning { &self.0 } }
 
+/// Public event after Charleston. No hidden tiles, losing claims or private votes.
+/// Fields: event (0 discard, 1 unclaimed draw, 2 expose, 3 swap), actor,
+/// source seat (actor if none), face (FACES for a draw), group size, joker count.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PublicEvent(pub [u8; 6]);
+
 #[derive(Clone)]
 pub struct Game {
+    /// Opt-in record, distinct from the unclaimed discards used to count supply.
+    pub history: Option<Vec<PublicEvent>>,
     pub card: Arc<Card>,
     pub hands: [Vec<u8>; 4],
     pub exposures: [Vec<Exposure>; 4],
@@ -93,6 +106,10 @@ pub struct Game {
 }
 
 impl Game {
+    fn record(&mut self, event: [u8; 6]) {
+        if let Some(h) = &mut self.history { h.push(PublicEvent(event)) }
+    }
+
     pub fn deal(card: &Arc<Card>, seed: u64) -> Self {
         let mut rng = Rng(seed);
         let mut wall: Vec<u8> = (0..FACES as u8).flat_map(|f| std::iter::repeat_n(f, stock()[f as usize] as usize)).collect();
@@ -101,7 +118,7 @@ impl Game {
         let mut hands: [Vec<u8>; 4] = std::array::from_fn(|_| Vec::with_capacity(16));
         for _ in 0..13 { for h in &mut hands { h.push(wall.pop().unwrap()) } }
         hands[0].push(wall.pop().unwrap());
-        Game { card: card.clone(), hands, exposures: Default::default(), layouts: std::array::from_fn(|_| card.closed.clone()),
+        Game { history: None, card: card.clone(), hands, exposures: Default::default(), layouts: std::array::from_fn(|_| card.closed.clone()),
                commitments: [None; 4], styles, discards: Vec::with_capacity(104), wall, turn: 0, from: None, result: None, calls: 0, stage: 0 }
     }
 
@@ -130,7 +147,7 @@ impl Game {
     }
 
     /// As in the app, looking at a position can lock the seat onto a line.
-    fn look(&mut self, seat: usize, t: &Tuning) { self.commitments[seat] = self.bot(seat, None, t).committed }
+    fn look(&mut self, seat: usize, t: &Tuning) { self.commitments[seat] = if t.open { None } else { self.bot(seat, None, t).committed } }
 
     fn danger(&self, seat: usize) -> u64 {
         if self.wall.len() >= 20 { return 0 }
@@ -203,16 +220,15 @@ impl Game {
     }
 
     fn pass(&mut self, offset: usize, counts: [usize; 4], players: &Players) {
-        let mut packets: [Vec<u8>; 4] = Default::default();
-        for seat in 0..4 {
-            let t = players[seat].tuning();
-            let bot = self.bot(seat, None, t);
-            let picks = players[seat].pass(self, seat, &bot, counts[seat]);
-            let committed = bot.committed;
+        // Everyone chooses before a tile moves: a player that deals the hidden tiles again must find them all.
+        let picks: [Vec<usize>; 4] = std::array::from_fn(|seat| {
+            let bot = self.bot(seat, None, players[seat].tuning());
+            let (picks, committed) = (players[seat].pass(self, seat, &bot, counts[seat]), bot.committed);
             self.commitments[seat] = committed;
-            packets[seat] = picks.iter().map(|&i| self.hands[seat][i]).collect();
-            for &i in picks.iter().rev() { self.hands[seat].remove(i); }
-        }
+            picks
+        });
+        let packets: [Vec<u8>; 4] = std::array::from_fn(|seat| picks[seat].iter().map(|&i| self.hands[seat][i]).collect());
+        for seat in 0..4 { for &i in picks[seat].iter().rev() { self.hands[seat].remove(i); } }
         for seat in 0..4 { self.hands[(seat + offset) % 4].extend(&packets[seat]) }
         self.look(0, players[0].tuning());
     }
@@ -281,6 +297,7 @@ impl Game {
             let k = self.hands[seat].iter().position(|&t| t == face).unwrap();
             self.hands[seat][k] = JOKER as u8;
             self.exposures[owner][i].jokers -= 1;
+            self.record([3, seat as u8, owner as u8, face, self.exposures[owner][i].kind, 1]);
             self.from = None;
         }
     }
@@ -292,9 +309,14 @@ impl Game {
     }
 
     pub fn toss(&mut self, index: usize, players: &Players) {
+        if self.history.is_none() && self.calls == 0 && self.discards.is_empty()
+            && players.iter().any(|p| p.needs_history()) {
+            self.history = Some(Vec::with_capacity(200));
+        }
         let seat = self.turn;
         let face = self.hands[seat].remove(index);
         self.discards.push((seat as u8, face));
+        self.record([0, seat as u8, seat as u8, face, 0, 0]);
         if seat == 0 { self.look(0, players[0].tuning()) }
     }
 
@@ -304,7 +326,26 @@ impl Game {
         let mut taken: Option<(usize, Claim)> = None;
         for offset in 1..4 {
             let s = (seat + offset) % 4;
-            let bot = self.bot(s, Some(face), players[s].tuning());
+            let t = players[s].tuning();
+            if t.open && players[s].pure_claims() {
+                self.commitments[s] = None;
+                if face as usize == JOKER || matches!(taken, Some((_, Claim::Win { .. }))) { continue }
+                // Only a win can beat a prior call. With fewer than two
+                // matching tiles (including jokers) no exposure is legal.
+                let mut hand = count(&self.hands[s]);
+                if taken.is_some() || hand[face as usize] + hand[JOKER] < 2 {
+                    hand[face as usize] += 1;
+                    let added = Levels::of(&hand);
+                    // A winning assignment is necessarily reachable since
+                    // supply includes the offered tile and the whole rack.
+                    if let Some(line) = self.layouts[s].lines.iter().position(|ps|
+                        ps.iter().any(|p| p.distance(&added) == 0)) {
+                        taken = Some((s, Claim::Win { line }));
+                    }
+                    continue
+                }
+            }
+            let bot = self.bot(s, Some(face), t);
             let (committed, claim) = (bot.committed, players[s].claim(self, s, &bot, players));
             self.commitments[s] = committed;
             if let Some(c) = claim {
@@ -322,6 +363,7 @@ impl Game {
                 let Some(next) = self.wall.pop() else { self.result = Some(Outcome::Wall); return };
                 self.turn = (seat + 1) % 4;
                 self.hands[self.turn].push(next);
+                self.record([1, self.turn as u8, self.turn as u8, FACES as u8, 0, 0]);
                 self.from = None;
             }
         }
@@ -343,6 +385,7 @@ impl Game {
                 self.layouts[seat] = Arc::new(self.card.after(&self.layouts[seat], face, kind));
                 self.commitments[seat] = Some(line);
                 self.calls += 1;
+                self.record([2, seat as u8, discarder, face, kind, jokers]);
             }
         }
     }

@@ -1,7 +1,8 @@
 //! Learned Charleston packet values, belief sampling and paired lookahead.
 #[doc(hidden)]
 pub mod features;
-mod packet;
+pub mod fast;
+pub mod packet;
 mod search;
 use crate::{any2::Any2, bot::*, game::*};
 use features::WEIGHTS;
@@ -22,6 +23,7 @@ pub struct Any4 {
 }
 
 impl Any4 {
+    pub fn base(&self) -> &Any2 { &self.base }
     /// Keep the selected Charleston model and search settings fixed while
     /// comparing alternative discard and call networks.
     pub fn with_policy(base: Any2) -> Self {
@@ -55,6 +57,7 @@ impl Default for Any4 {
     }
 }
 impl Player for Any4 {
+    fn pure_claims(&self) -> bool { true }
     fn tuning(&self) -> &Tuning {
         self.base.tuning()
     }

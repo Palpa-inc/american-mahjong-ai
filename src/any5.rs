@@ -2,7 +2,7 @@
 //! Passes, legal masks, swaps and search use the same code as the baseline.
 use crate::{any2::Any2, any4::Any4, bot::*, game::*};
 
-pub struct Any5(Any4);
+pub struct Any5(pub(crate) Any4);
 
 impl Any5 {
     /// The two neural policies alone, e.g. for ranking an opening discard.
@@ -19,6 +19,7 @@ impl Default for Any5 {
     }
 }
 impl Player for Any5 {
+    fn pure_claims(&self) -> bool { true }
     fn tuning(&self) -> &Tuning {
         self.0.tuning()
     }
