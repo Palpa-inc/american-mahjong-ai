@@ -37,10 +37,11 @@ impl Any2 {
 }
 
 impl Player for Any2 {
+    fn pure_claims(&self) -> bool { true }
     fn tuning(&self) -> &Tuning { &self.tuning }
     fn discard(&self, g: &Game, bot: &Bot, _: &Players) -> usize { self.discard.discard(g, bot) }
     fn claim(&self, g: &Game, seat: usize, bot: &Bot, _: &Players) -> Option<Claim> {
         let face = g.discards.last()?.1 as usize;
-        match bot.claim(face) { win @ Some(Claim::Win { .. }) => win, _ => self.call.claim(g, seat, bot, face) }
+        bot.winning_claim(face).or_else(|| self.call.claim(g, seat, bot, face))
     }
 }

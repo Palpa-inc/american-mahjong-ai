@@ -25,7 +25,7 @@ fn packets(rack: &[u8], start: usize, left: usize, mask: usize, out: &mut Vec<(u
     }
 }
 
-fn indices(mut bits: usize) -> impl Iterator<Item = usize> {
+pub fn indices(mut bits: usize) -> impl Iterator<Item = usize> {
     std::iter::from_fn(move || {
         if bits == 0 {
             return None;
@@ -40,6 +40,18 @@ impl Any4 {
         if n == 0 {
             return vec![];
         }
+        let (mut best, mut chosen) = (f32::NEG_INFINITY, 0);
+        for (mask, score) in self.packets(g, seat, b, n) {
+            if score > best {
+                best = score;
+                chosen = mask
+            }
+        }
+        indices(chosen).collect()
+    }
+
+    /// Every group of n tiles that can go, as a mask over the rack, with its score.
+    pub fn packets(&self, g: &Game, seat: usize, b: &Bot, n: usize) -> Vec<(usize, f32)> {
         let ctx = Context::new(b.layout, g.stage);
         let mut options = Vec::with_capacity(364);
         packets(b.rack, 0, n, 0, &mut options);
@@ -106,14 +118,12 @@ impl Any4 {
             Profile::Hybrid => (0.06, 0.041),
             Profile::Broad => (0.035, 0.015),
         };
-        let mut best = f32::NEG_INFINITY;
-        let mut chosen = 0;
-        for (mask, value) in options {
+        for (mask, value) in &mut options {
             let mut score = value.max(1.0e-12).ln();
-            for i in indices(mask) {
+            for i in indices(*mask) {
                 let f = b.rack[i] as usize;
                 score -= feed * ctx.demand[f] + prior * cost[f];
-                for j in indices(mask & ((1 << i) - 1)) {
+                for j in indices(*mask & ((1 << i) - 1)) {
                     let t = b.rack[j] as usize;
                     if f == t {
                         score -= feed * 1.5
@@ -122,12 +132,9 @@ impl Any4 {
                     }
                 }
             }
-            if score > best {
-                best = score;
-                chosen = mask
-            }
+            *value = score;
         }
-        indices(chosen).collect()
+        options
     }
 }
 

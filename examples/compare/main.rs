@@ -116,6 +116,9 @@ fn main() {
         "any3" => Box::new(Any3::default()),
         "any4" => Box::new(Any4::default()),
         "any5" => Box::new(Any5::default()),
+        "any6" => Box::new(any2::any6::Any6::default()),
+        "any7" => Box::new(any2::any7::Any7::default()),
+        "any8" => Box::new(any2::any8::Any8::default()),
         "finetuned" => {
             let load =
                 |name| std::fs::read(std::env::var(name).expect(name)).expect("policy network");

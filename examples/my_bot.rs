@@ -1,6 +1,7 @@
-//! Your own bot against any5: cargo run --release --example my_bot
+//! Your own bot against any8: cargo run --release --example my_bot
 //! `Player` has defaults for everything, so write only the decisions you want to make.
-use any2::{any5::Any5, bot::*, card::*, game::*};
+use any2::{any8::Any8, bot::*, card::*, game::*};
+use rayon::prelude::*;
 use std::sync::Arc;
 
 struct Mine(Tuning);
@@ -11,12 +12,12 @@ impl Player for Mine {
 }
 
 fn main() {
-    let (mine, ai) = (Mine(Tuning::default()), Any5::default());
+    let (mine, ai) = (Mine(Tuning::default()), Any8::default());
     let card = Arc::new(Card::new(&PAI_CLASSIC));
-    let mut money = [0; 4];
-    for deal in 1..=100 {
-        let g = play(&card, deal, &[&mine, &ai, &ai, &ai]);
-        for s in 0..4 { money[s] += g.result.unwrap().money(s) }
-    }
+    let hands: Vec<[i32; 4]> = (1..=100u64).into_par_iter().map(|deal| {
+        let end = play(&card, deal, &[&mine, &ai, &ai, &ai]).result.unwrap();
+        std::array::from_fn(|s| end.money(s))
+    }).collect();
+    let money: [i32; 4] = std::array::from_fn(|s| hands.iter().map(|h| h[s]).sum());
     println!("After 100 hands: you {}, the three AIs {:?}", money[0], &money[1..]);
 }

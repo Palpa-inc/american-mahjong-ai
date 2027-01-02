@@ -441,8 +441,8 @@ impl<'a> Bot<'a> {
         best
     }
 
-    /// The claim the rule wants on this discard (None = let it go).
-    pub fn claim(&self, face: usize) -> Option<Claim> {
+    /// Neural players still have to take every winning claim.
+    pub fn winning_claim(&self, face: usize) -> Option<Claim> {
         if face == JOKER { return None }
         if self.best <= 1 {
             let mut added = self.hand;
@@ -451,6 +451,13 @@ impl<'a> Bot<'a> {
                 if ps.iter().any(|p| p.distance(&added) == 0) { return Some(Claim::Win { line }) }
             }
         }
+        None
+    }
+
+    /// The claim the rule wants on this discard (None = let it go).
+    pub fn claim(&self, face: usize) -> Option<Claim> {
+        if face == JOKER { return None }
+        if let Some(win) = self.winning_claim(face) { return Some(win) }
         if self.held[face] + self.held[JOKER] < 2 { return None }
         let mut offer: Option<(Claim, bool)> = None;
         let mut nearest = i32::MAX;
